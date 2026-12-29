@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -17,7 +19,7 @@ val repoGithub: String = System.getenv("GITHUB_REPOSITORY")
 // Llave de firma fija: la MISMA en GitHub y en la PC, si no Android no deja instalar encima.
 // GitHub: secretos KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD.
 // PC (opcional): android/keystore.properties con storeFile, storePassword, keyAlias, keyPassword.
-val firmaLocal = java.util.Properties().apply {
+val firmaLocal = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 val archivoLlave: File? = (System.getenv("KEYSTORE_FILE") ?: firmaLocal.getProperty("storeFile"))
