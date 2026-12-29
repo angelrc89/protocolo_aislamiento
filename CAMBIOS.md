@@ -1,0 +1,4 @@
+- Actualizaciones automáticas desde GitHub (Android y Windows): la app avisa cuando hay versión nueva.
+- Botón «Calcular PI (R10/R1)» en la tabla.
+- Elegir o quitar qué PDF se envían por correo.
+- Los valores dudosos que cuadran con la curva y el IP se aceptan solos; «Aceptar los restantes» para el resto.

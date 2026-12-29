@@ -1,0 +1,20 @@
+.gradle/
+build/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+.idea/
+__pycache__/
+.venv_build/
+dist/
+*.spec
+api_key.txt
+errores.log
+# Llave de firma: NUNCA al repositorio (va en los secretos de GitHub)
+*.keystore
+*.jks
+keystore.properties
+android/keystore.properties
+local.properties
