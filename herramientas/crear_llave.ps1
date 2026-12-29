@@ -1,5 +1,7 @@
 ﻿# Crea UNA SOLA VEZ la llave de firma de la app (para que las actualizaciones se instalen encima).
 # Uso (PowerShell, desde la carpeta del proyecto):   powershell -ExecutionPolicy Bypass -File herramientas\crear_llave.ps1
+# Por defecto la llave va en la carpeta que CONTIENE el proyecto (fuera del repositorio), en "llave\".
+param([string]$Carpeta = "")
 $ErrorActionPreference = "Stop"
 
 $jdk = $env:JAVA_HOME
@@ -8,7 +10,9 @@ $keytool = "$jdk\bin\keytool.exe"
 if (-not (Test-Path $keytool)) { Write-Host "No encontré keytool.exe. Revisa JAVA_HOME (Java 17)." -ForegroundColor Red; exit 1 }
 
 # La llave se guarda FUERA del proyecto y de OneDrive, para que nunca se suba a GitHub.
-$carpeta = "C:\protocolo_llave"
+$proyecto = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$carpeta = if ($Carpeta) { $Carpeta } else { Join-Path (Split-Path $proyecto -Parent) "llave" }
+if ($carpeta.StartsWith($proyecto)) { Write-Host "La llave no puede ir dentro del proyecto (se subiría a GitHub)." -ForegroundColor Red; exit 1 }
 $llave = "$carpeta\ota.keystore"
 New-Item -ItemType Directory -Force $carpeta | Out-Null
 if (Test-Path $llave) { Write-Host "Ya existe $llave. No la reemplaces: perderías las actualizaciones." -ForegroundColor Yellow; exit 0 }

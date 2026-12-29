@@ -1,4 +1,3 @@
-- Actualizaciones automáticas desde GitHub (Android y Windows): la app avisa cuando hay versión nueva.
-- Botón «Calcular PI (R10/R1)» en la tabla.
-- Elegir o quitar qué PDF se envían por correo.
-- Los valores dudosos que cuadran con la curva y el IP se aceptan solos; «Aceptar los restantes» para el resto.
+- Vista previa debajo de las pruebas: recorre las fotos o las páginas del PDF; botón «Ver PDF» / «Ver foto».
+- Botón ⋮ de opciones en fotos, pruebas, PDF y vista previa (las mismas que al mantener presionado).
+- PDF: «Enviar solo este», «Editar su prueba», «Volver a generar».

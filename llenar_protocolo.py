@@ -54,7 +54,7 @@ else:
 # Una plantilla.pdf junto al .exe tiene prioridad sobre la incluida.
 PLANTILLA_DEFECTO = CARPETA / "plantilla.pdf" if (CARPETA / "plantilla.pdf").exists() else _INTERNA
 # Versión de la entrega: se sube +1 en cada entrega nueva (también va en el nombre del .zip)
-VERSION = "1.9"
+VERSION = "1.10"
 # Repositorio de GitHub (owner/repo) de donde salen las actualizaciones; GitHub Actions lo rellena al compilar.
 REPO_GITHUB = ""
 MODELO = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")

@@ -587,6 +587,95 @@ def generar_uno(i, carpeta_salida, incluir_notas_claude=False):
     return str(rutas[0])
 
 
+def paginas_foto(i):
+    """Índices de las fotos de la prueba en orden de página (1 estator, 2 tabla, 3 rotor; sin página al final)."""
+    pr = _ESTADO["pruebas"][int(i)]
+    hojas = pr.get("hojas") or {}
+    js = [j for j, f in enumerate(pr.get("fotos") or []) if f]
+    return json.dumps(sorted(js, key=lambda j: (hojas.get(j) or 99, j)))
+
+
+def firma_prueba(i, incluir_notas_claude=False):
+    """Cambia cuando cambia algo de lo que sale en el PDF (para no regenerar la vista previa de más)."""
+    import hashlib
+    pr = _ESTADO["pruebas"][int(i)]
+    base = {"d": L.datos_para_pdf(pr, bool(incluir_notas_claude)), "p": str(_plantilla()), "idioma": _espanol()}
+    return hashlib.md5(json.dumps(base, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def vista_previa_pdf(i, carpeta_salida, incluir_notas_claude=False):
+    """PDF de la prueba i en una carpeta temporal (no va a Descargas ni a la lista de PDF). Devuelve la ruta."""
+    pr = _ESTADO["pruebas"][int(i)]
+    carpeta = Path(carpeta_salida)
+    if carpeta.exists():
+        for f in carpeta.glob("*.pdf"):
+            f.unlink()
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = L.generar_lote([L.datos_para_pdf(pr, bool(incluir_notas_claude))], _plantilla(), carpeta)[0]
+    try:
+        _aplanar(ruta)   # el visor de Android no dibuja los campos del formulario
+    except Exception as ex:
+        L.registrar_envio(f"vista previa: no se pudo aplanar: {ex}")
+    return str(ruta)
+
+
+def _aplanar(ruta):
+    """Pega la apariencia de cada campo en el contenido de la página y quita el formulario."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, IndirectObject,
+                               NameObject)
+    w = PdfWriter(clone_from=PdfReader(str(ruta)))
+    for page in w.pages:
+        annots = page.get("/Annots")
+        if not annots:
+            continue
+        res = page["/Resources"].get_object()
+        if "/XObject" not in res:
+            res[NameObject("/XObject")] = DictionaryObject()
+        xo = res["/XObject"].get_object()
+        ops, quedan = [], ArrayObject()
+        for k, ref in enumerate(annots.get_object()):
+            a = ref.get_object()
+            if a.get("/Subtype") != "/Widget":
+                quedan.append(ref)
+                continue
+            if int(a.get("/F", 0)) & 2:   # oculto
+                continue
+            ap = a.get("/AP")
+            if ap is None:
+                continue
+            ap = ap.get_object()
+            n_ref = ap.raw_get("/N") if "/N" in ap else None
+            n = n_ref.get_object() if n_ref is not None else None
+            if n is not None and "/BBox" not in n:   # casillas: un estado por apariencia
+                st = a.get("/AS")
+                if not st or st not in n:
+                    continue
+                n_ref = n.raw_get(st)
+                n = n_ref.get_object()
+            if n is None or "/BBox" not in n:
+                continue
+            if not isinstance(n_ref, IndirectObject):
+                n_ref = w._add_object(n)
+            rect = [float(x) for x in a["/Rect"]]
+            bb = [float(x) for x in n["/BBox"]]
+            sx = (rect[2] - rect[0]) / ((bb[2] - bb[0]) or 1)
+            sy = (rect[3] - rect[1]) / ((bb[3] - bb[1]) or 1)
+            nombre = f"/Aplanado{k}"
+            xo[NameObject(nombre)] = n_ref
+            ops.append(f"q {sx:.5f} 0 0 {sy:.5f} {rect[0] - bb[0] * sx:.3f} {rect[1] - bb[1] * sy:.3f} cm {nombre} Do Q")
+        cont = page.get_contents()
+        datos = (b"q\n" + (cont.get_data() if cont is not None else b"") + b"\nQ\n" + "\n".join(ops).encode())
+        nuevo = DecodedStreamObject()
+        nuevo.set_data(datos)
+        page.replace_contents(nuevo)
+        page[NameObject("/Annots")] = quedan
+    if "/AcroForm" in w._root_object:
+        del w._root_object["/AcroForm"]
+    with open(ruta, "wb") as f:
+        w.write(f)
+
+
 def correo():
     lista = [pr["datos"] for pr in _ESTADO["pruebas"] if _tiene_mediciones(pr["datos"])]
     unidades = sorted({d.get("unidad") for d in lista if d.get("unidad")})

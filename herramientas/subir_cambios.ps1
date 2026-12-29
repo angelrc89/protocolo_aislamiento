@@ -9,15 +9,22 @@ $m = [regex]::Match($texto, '(?m)^VERSION = "(\d+)\.(\d+)"')
 $actual = "$($m.Groups[1].Value).$($m.Groups[2].Value)"
 $sig = "$($m.Groups[1].Value).$([int]$m.Groups[2].Value + 1)"
 
-Write-Host "Versión actual: v$actual"
+# ¿La versión del archivo ya está publicada en GitHub? (una entrega nueva ya trae el número subido)
+git fetch --tags --quiet 2>$null
+$yaPublicada = [bool](git tag --list "v$actual")
+if (-not $yaPublicada) { $sig = $actual }
+
+Write-Host "Versión en el archivo: v$actual" $(if ($yaPublicada) { "(ya publicada)" } else { "(aún no publicada)" })
 $r = Read-Host "¿Publicar como actualización v$sig? (S = sí / N = solo guardar en GitHub sin actualizar) [S]"
 $publicar = ($r -eq "" -or $r -match '^[sSyY]')
 if ($publicar) {
-    $notas = Read-Host "¿Qué cambió? (una línea; se muestra en el aviso de actualización)"
-    $texto = $texto.Remove($m.Index, $m.Length).Insert($m.Index, "VERSION = `"$sig`"")
-    [IO.File]::WriteAllText((Resolve-Path $archivo), $texto, (New-Object Text.UTF8Encoding $false))
-    "- $notas" | Set-Content -Encoding UTF8 CAMBIOS.md
-    $mensaje = "v$sig - $notas"
+    $notas = Read-Host "¿Qué cambió? (una línea; Enter = usar CAMBIOS.md tal como viene)"
+    if ($sig -ne $actual) {
+        $texto = $texto.Remove($m.Index, $m.Length).Insert($m.Index, "VERSION = `"$sig`"")
+        [IO.File]::WriteAllText((Resolve-Path $archivo), $texto, (New-Object Text.UTF8Encoding $false))
+    }
+    if ($notas) { "- $notas" | Set-Content -Encoding UTF8 CAMBIOS.md }
+    $mensaje = "v$sig" + $(if ($notas) { " - $notas" } else { "" })
 } else {
     $mensaje = Read-Host "Descripción del cambio"
 }

@@ -16,7 +16,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -217,6 +221,34 @@ fun PantallaInicio(est: Estado, refrescar: () -> Unit, trabajo: (String, suspend
     val scopeAct = rememberCoroutineScope()
     LaunchedEffect(Unit) { actualizacion = Actualizar.buscar() }   // en silencio al abrir
     actualizacion?.let { DialogoActualizacion(it) { actualizacion = null } }
+
+    // acciones de una foto (menú ⋮, clic sostenido y vista previa)
+    fun accionFoto(accion: String, f: File) {
+        when (accion) {
+            "ver" -> Archivos.verImagen(ctx, f)
+            "girar" -> trabajo(t("Girando…", "Rotating…")) {
+                withContext(Dispatchers.IO) { Py.llamar("girar_foto", f.absolutePath, 90) }
+                refrescar()
+            }
+            else -> fotoAccion = Pair(accion, f)
+        }
+    }
+
+    fun enviarPdfs(lista: List<File>) {
+        if (lista.isEmpty()) { est.error = t("Sin PDF: Marca al menos un PDF para enviar.", "No PDFs: Tick at least one PDF to send."); return }
+        val c = Py.obj("correo")
+        // los correos usados quedan guardados (el último «Enviar a» queda por defecto)
+        val usados = para.split(';', ',', ' ').map { it.trim() }.filter { "@" in it }
+        historial = (usados + historial.filter { h -> usados.none { it.equals(h, true) } }).take(15)
+        prefs.edit().putString("correos", JSONArray(historial).toString()).apply()
+        Archivos.enviarCorreo(ctx, lista, para.trim(), c.getString("asunto"), c.getString("cuerpo"))
+    }
+
+    fun quitarPdf(pdf: File) {
+        est.pdfs = est.pdfs.filter { it != pdf }; pdfElegido.remove(pdf.name); pdf.delete()
+    }
+
+    fun pruebaDePdf(pdf: File): Int? = est.pruebas.firstOrNull { it.optString("archivo") == pdf.name }?.getInt("indice")
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     // ---- cámara y galería
@@ -354,16 +386,7 @@ fun PantallaInicio(est: Estado, refrescar: () -> Unit, trabajo: (String, suspend
                 }
             }
             items(est.fotos, key = { it.name }) { f ->
-                FilaFoto(f, onAccion = { accion ->
-                    when (accion) {
-                        "ver" -> Archivos.verImagen(ctx, f)
-                        "girar" -> trabajo(t("Girando…", "Rotating…")) {
-                            withContext(Dispatchers.IO) { Py.llamar("girar_foto", f.absolutePath, 90) }
-                            refrescar()
-                        }
-                        else -> fotoAccion = Pair(accion, f)
-                    }
-                })
+                FilaFoto(f, onAccion = { accion -> accionFoto(accion, f) })
             }
 
             // ---------------- 2. claude.ai
@@ -421,8 +444,11 @@ fun PantallaInicio(est: Estado, refrescar: () -> Unit, trabajo: (String, suspend
                         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)
                             .combinedClickable(onClick = { onAbrir(idx) }, onLongClick = { menuPrueba = true }),
                             colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(p.getString("titulo"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Column(Modifier.padding(start = 12.dp, bottom = 12.dp, top = 4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(p.getString("titulo"), fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { menuPrueba = true }) { Icon(Icons.Default.MoreVert, t("Opciones", "Options"), tint = Color.DarkGray) }
+                                }
                                 val conf = if (p.isNull("confiabilidad")) "" else t("  ·  confiabilidad ${p.getInt("confiabilidad")} %", "  ·  reliability ${p.getInt("confiabilidad")} %")
                                 Text(t("${p.getInt("valores")} valores de la tabla$conf  ·  ${p.getJSONArray("fotos").length()} foto(s)", "${p.getInt("valores")} table values$conf  ·  ${p.getJSONArray("fotos").length()} photo(s)"),
                                     fontSize = 13.sp, color = Color.DarkGray)
@@ -443,8 +469,10 @@ fun PantallaInicio(est: Estado, refrescar: () -> Unit, trabajo: (String, suspend
                         }
                         }
                     }
+                    if (est.pruebas.isNotEmpty()) VistaPrevia(est, notasClaude, onFoto = { a, f -> accionFoto(a, f) },
+                        onGenerar = { generarUno(it) }, onAbrirPrueba = onAbrir)
                     if (est.pruebas.isNotEmpty())
-                        Text(t("Mantén presionada una prueba para más opciones.", "Long-press a test for more options."),
+                        Text(t("⋮ o mantén presionada una prueba para más opciones.", "⋮ or long-press a test for more options."),
                             fontSize = 12.sp, color = Color.Gray)
                     TextButton(onClick = { nuevaPrueba = true }) { Text(t("+ Prueba nueva vacía (escribir a mano)", "+ New empty test (type by hand)")) }
                 }
@@ -471,13 +499,28 @@ fun PantallaInicio(est: Estado, refrescar: () -> Unit, trabajo: (String, suspend
                         Text(t("Marca los PDF que se envían por correo:", "Tick the PDFs to send by email:"),
                             fontSize = 13.sp, color = Color.DarkGray, modifier = Modifier.padding(top = 6.dp))
                     est.pdfs.forEach { pdf ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(pdfElegido[pdf.name] ?: true, onCheckedChange = { pdfElegido[pdf.name] = it })
-                            Text(pdf.name, fontSize = 12.sp, modifier = Modifier.weight(1f).clickable { Archivos.abrirPdf(ctx, pdf) })
-                            TextButton(onClick = { Archivos.abrirPdf(ctx, pdf) }) { Text(t("Abrir", "Open")) }
-                            IconButton(onClick = {
-                                est.pdfs = est.pdfs.filter { it != pdf }; pdfElegido.remove(pdf.name); pdf.delete()
-                            }) { Icon(Icons.Default.Delete, t("Quitar", "Remove"), tint = Color.Gray) }
+                        var menuPdf by remember(pdf.name) { mutableStateOf(false) }
+                        Box {
+                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { Archivos.abrirPdf(ctx, pdf) },
+                                onLongClick = { menuPdf = true }), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(pdfElegido[pdf.name] ?: true, onCheckedChange = { pdfElegido[pdf.name] = it })
+                                Text(pdf.name, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { menuPdf = true }) { Icon(Icons.Default.MoreVert, t("Opciones", "Options"), tint = Color.DarkGray) }
+                            }
+                            DropdownMenu(menuPdf, onDismissRequest = { menuPdf = false }) {
+                                DropdownMenuItem(text = { Text(t("Abrir", "Open")) }, onClick = { menuPdf = false; Archivos.abrirPdf(ctx, pdf) })
+                                DropdownMenuItem(text = { Text(t("Enviar solo este", "Send only this one")) },
+                                    onClick = { menuPdf = false; enviarPdfs(listOf(pdf)) })
+                                pruebaDePdf(pdf)?.let { idx ->
+                                    DropdownMenuItem(text = { Text(t("Editar su prueba…", "Edit its test…")) },
+                                        onClick = { menuPdf = false; onAbrir(idx) })
+                                    DropdownMenuItem(text = { Text(t("Volver a generar", "Generate again")) },
+                                        onClick = { menuPdf = false; generarUno(idx) })
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text(t("Quitar de la lista", "Remove from the list"), color = Color(0xFFB91C1C)) },
+                                    onClick = { menuPdf = false; quitarPdf(pdf) })
+                            }
                         }
                     }
                     if (est.pdfs.isNotEmpty())
@@ -506,14 +549,7 @@ fun PantallaInicio(est: Estado, refrescar: () -> Unit, trabajo: (String, suspend
                     }
                     OutlinedButton(onClick = {
                         if (est.pdfs.isEmpty()) { est.error = t("Sin PDF: Primero genera los PDF.", "No PDFs: Generate the PDFs first."); return@OutlinedButton }
-                        val elegidos = est.pdfs.filter { pdfElegido[it.name] ?: true }
-                        if (elegidos.isEmpty()) { est.error = t("Sin PDF: Marca al menos un PDF para enviar.", "No PDFs: Tick at least one PDF to send."); return@OutlinedButton }
-                        val c = Py.obj("correo")
-                        // los correos usados quedan guardados (el último «Enviar a» queda por defecto)
-                        val usados = para.split(';', ',', ' ').map { it.trim() }.filter { "@" in it }
-                        historial = (usados + historial.filter { h -> usados.none { it.equals(h, true) } }).take(15)
-                        prefs.edit().putString("correos", JSONArray(historial).toString()).apply()
-                        Archivos.enviarCorreo(ctx, elegidos, para.trim(), c.getString("asunto"), c.getString("cuerpo"))
+                        enviarPdfs(est.pdfs.filter { pdfElegido[it.name] ?: true })
                     }, Modifier.fillMaxWidth()) { Text(t("Enviar por correo / compartir", "Send by email / share")) }
                 }
             }
@@ -708,9 +744,9 @@ fun FilaFoto(f: File, onAccion: (String) -> Unit) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(f.nameWithoutExtension, fontWeight = FontWeight.Medium)
-                Text(t("Mantén presionada para más opciones", "Long-press for more options"), fontSize = 11.sp, color = Color.Gray)
+                Text(t("⋮ o mantén presionada: más opciones", "⋮ or long-press: more options"), fontSize = 11.sp, color = Color.Gray)
             }
-            IconButton(onClick = { onAccion("eliminar") }) { Icon(Icons.Default.Delete, t("Eliminar", "Delete"), tint = Color.Gray) }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, t("Opciones", "Options"), tint = Color.DarkGray) }
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(t("Ver foto", "View photo")) }, onClick = { menu = false; onAccion("ver") })
@@ -1066,17 +1102,27 @@ fun DialogoPaginas(i: Int, onListo: (Int) -> Unit, onCancelar: () -> Unit, onErr
 
 /** La parte de la foto de la casilla tocada; se puede ampliar con dos dedos. */
 @Composable
-fun VistaFoto(bmp: Bitmap?, titulo: String, hayCasilla: Boolean, nFotos: Int = 0, onFlecha: ((Int) -> Unit)? = null) {
+fun VistaFoto(bmp: Bitmap?, titulo: String, hayCasilla: Boolean, nFotos: Int = 0, onFlecha: ((Int) -> Unit)? = null,
+             alto: androidx.compose.ui.unit.Dp = 200.dp, vacio: String? = null, fondo: Color = Color(0xFF0F172A)) {
     var escala by remember(bmp) { mutableFloatStateOf(1f) }
     var dx by remember(bmp) { mutableFloatStateOf(0f) }
     var dy by remember(bmp) { mutableFloatStateOf(0f) }
-    Column(Modifier.fillMaxWidth().background(Color(0xFF0F172A))) {
+    Column(Modifier.fillMaxWidth().background(fondo)) {
         if (titulo.isNotBlank())
             Text(titulo, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-        Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(0.dp))
+        Box(Modifier.fillMaxWidth().height(alto).clip(RoundedCornerShape(0.dp))
             .pointerInput(bmp) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    escala = (escala * zoom).coerceIn(1f, 6f); dx += pan.x; dy += pan.y
+                // pellizco para ampliar; con un dedo y sin zoom no captura nada (la lista sigue deslizando)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val ev = awaitPointerEvent()
+                        if (ev.changes.size > 1 || escala > 1f) {
+                            escala = (escala * ev.calculateZoom()).coerceIn(1f, 6f)
+                            if (escala > 1f) { val p = ev.calculatePan(); dx += p.x; dy += p.y } else { dx = 0f; dy = 0f }
+                            ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (ev.changes.any { it.pressed })
                 }
             }, contentAlignment = Alignment.Center) {
             if (bmp != null) {
@@ -1084,7 +1130,7 @@ fun VistaFoto(bmp: Bitmap?, titulo: String, hayCasilla: Boolean, nFotos: Int = 0
                     modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = escala, scaleY = escala,
                         translationX = dx, translationY = dy))
             } else {
-                Text(if (hayCasilla) t("Esta casilla no tiene foto (escrita a mano o no encontrada).", "No photo for this box (typed by hand or not found).")
+                Text(vacio ?: if (hayCasilla) t("Esta casilla no tiene foto (escrita a mano o no encontrada).", "No photo for this box (typed by hand or not found).")
                 else t("Toca una casilla para ver esa parte de la foto.", "Tap a box to see that part of the photo."), color = Color(0xFFCBD5E1), fontSize = 13.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
             }

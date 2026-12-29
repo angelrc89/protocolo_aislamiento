@@ -24,11 +24,16 @@ android/              la app de Android (Kotlin + Jetpack Compose)
      debajo de la respuesta de Claude y regresa: la app la toma sola (o «Pegar la respuesta de
      Claude»). Antes de cargar los valores muestra la autoevaluación.
    - *3. Pruebas*: una tarjeta por unidad (confiabilidad %, valores por revisar en rojo).
+     Debajo, la **vista previa**: ◀ ▶ recorren las fotos de la prueba (en orden de página) o las
+     páginas de su PDF; el botón «Ver PDF» / «Ver foto» cambia entre las dos. Si hay varias
+     unidades, se elige cuál con los botones U10 / U11 / U12. «Abrir completo» la abre en otra app.
    - *4. PDF y correo*: «Generar PDF» (también quedan en Descargas/Protocolos), «Abrir»,
      «Enviar por correo / compartir» (marca qué PDF se envían; 🗑 los quita de la lista). Los correos usados quedan guardados (botones para elegirlos;
      varios se separan con «;»).
-   - **Mantener presionado** una foto: ver, girar 90°, cambiar nombre (unidad / página), eliminar.
+   - **⋮ o mantener presionado** una foto: ver, girar 90°, cambiar nombre (unidad / página), eliminar.
      Una prueba: abrir / editar, cambiar unidad, generar solo ese PDF, eliminar.
+     Un PDF: abrir, enviar solo ese, editar su prueba, volver a generar, quitar de la lista.
+     La vista previa también tiene ⋮ con las opciones de la foto o del PDF que se está viendo.
    - La unidad puede ser cualquier número (01, 02, 10, 21, 35…): se lee de la hoja.
    - **Cada viernes** (al abrir la app) se borran fotos, pruebas y PDF de la semana anterior para
      empezar de cero; las copias en Descargas/Protocolos se conservan.
