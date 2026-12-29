@@ -1102,8 +1102,9 @@ fun DialogoPaginas(i: Int, onListo: (Int) -> Unit, onCancelar: () -> Unit, onErr
 
 /** La parte de la foto de la casilla tocada; se puede ampliar con dos dedos. */
 @Composable
-fun VistaFoto(bmp: Bitmap?, titulo: String, hayCasilla: Boolean, nFotos: Int = 0, onFlecha: ((Int) -> Unit)? = null,
-             alto: androidx.compose.ui.unit.Dp = 200.dp, vacio: String? = null, fondo: Color = Color(0xFF0F172A)) {
+fun VistaFoto(bmp: Bitmap?, titulo: String, hayCasilla: Boolean, nFotos: Int = 0,
+             alto: androidx.compose.ui.unit.Dp = 200.dp, vacio: String? = null, fondo: Color = Color(0xFF0F172A),
+             onFlecha: ((Int) -> Unit)? = null) {
     var escala by remember(bmp) { mutableFloatStateOf(1f) }
     var dx by remember(bmp) { mutableFloatStateOf(0f) }
     var dy by remember(bmp) { mutableFloatStateOf(0f) }
