@@ -43,6 +43,7 @@ private fun paginaPdf(f: File, pagina: Int): Pair<Bitmap, Int> =
  * Vista previa debajo de las pruebas: recorre las fotos (en orden de página) o las páginas del PDF
  * de la prueba elegida. «Ver PDF» / «Ver foto» cambia entre las dos; ◀ ▶ dan la vuelta al llegar al final.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VistaPrevia(est: Estado, notasClaude: Boolean, onFoto: (String, File) -> Unit,
                 onGenerar: (Int) -> Unit, onAbrirPrueba: (Int) -> Unit) {
