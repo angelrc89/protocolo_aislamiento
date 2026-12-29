@@ -1,3 +1,1 @@
-- Vista previa debajo de las pruebas: recorre las fotos o las páginas del PDF; botón «Ver PDF» / «Ver foto».
-- Botón ⋮ de opciones en fotos, pruebas, PDF y vista previa (las mismas que al mantener presionado).
-- PDF: «Enviar solo este», «Editar su prueba», «Volver a generar».
+- Vista previa: al cambiar entre «Ver foto» y «Ver PDF» se queda en la misma hoja (foto de la tabla ↔ página 2 del PDF).

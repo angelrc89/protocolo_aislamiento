@@ -595,6 +595,12 @@ def paginas_foto(i):
     return json.dumps(sorted(js, key=lambda j: (hojas.get(j) or 99, j)))
 
 
+def hojas_en_orden(i):
+    """Página (1, 2, 3; 0 = sin página) de cada foto, en el mismo orden que paginas_foto."""
+    hojas = _ESTADO["pruebas"][int(i)].get("hojas") or {}
+    return json.dumps([int(hojas.get(j) or 0) for j in json.loads(paginas_foto(i))])
+
+
 def firma_prueba(i, incluir_notas_claude=False):
     """Cambia cuando cambia algo de lo que sale en el PDF (para no regenerar la vista previa de más)."""
     import hashlib

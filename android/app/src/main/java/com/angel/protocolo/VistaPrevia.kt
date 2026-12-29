@@ -115,7 +115,19 @@ fun VistaPrevia(est: Estado, notasClaude: Boolean, onFoto: (String, File) -> Uni
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(t("Vista previa", "Preview"), fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
             // botón para intercambiar entre las páginas de foto y las del PDF
-            Button(onClick = { verPdf = !verPdf; pos = 0 }) {
+            Button(onClick = {
+                // la misma hoja en las dos vistas: foto de la tabla (página 2) <-> página 2 del PDF
+                val hojas = try {
+                    Py.lista("hojas_en_orden", idx).let { a -> (0 until a.length()).map { a.getInt(it) } }
+                } catch (e: Exception) { emptyList() }
+                pos = if (!verPdf) {
+                    val h = hojas.getOrNull(Math.floorMod(pos, maxOf(hojas.size, 1))) ?: 0
+                    if (h in 1..3) h - 1 else 0
+                } else {
+                    hojas.indexOf(Math.floorMod(pos, maxOf(total, 1)) + 1).takeIf { it >= 0 } ?: 0
+                }
+                verPdf = !verPdf
+            }) {
                 Text(if (verPdf) t("Ver foto", "View photo") else t("Ver PDF", "View PDF"))
             }
         }
