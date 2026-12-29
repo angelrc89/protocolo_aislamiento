@@ -87,14 +87,16 @@ fun VistaPrevia(est: Estado, notasClaude: Boolean, onFoto: (String, File) -> Uni
                 }
             } else {
                 val firma = withContext(Dispatchers.IO) { Py.texto("firma_prueba", idx, notasClaude) + "|" + idx }
-                var f = pdf
-                if (f == null || !f.exists() || firma != firmaPdf) {
-                    f = withContext(Dispatchers.IO) {
+                val previo: File? = pdf
+                val f: File = if (previo != null && previo.exists() && firma == firmaPdf) previo else {
+                    val nuevo = withContext(Dispatchers.IO) {
                         File(Py.texto("vista_previa_pdf", idx, File(ctx.cacheDir, "vista_previa_pdf").absolutePath, notasClaude))
                     }
-                    pdf = f; firmaPdf = firma
+                    pdf = nuevo; firmaPdf = firma
+                    nuevo
                 }
-                val r = withContext(Dispatchers.IO) { paginaPdf(f, pos) }
+                val pagina = pos
+                val r = withContext(Dispatchers.IO) { paginaPdf(f, pagina) }
                 bmp = r.first; total = r.second
                 titulo = t("PDF · página ${Math.floorMod(pos, r.second) + 1} de ${r.second} · ${f.name}",
                     "PDF · page ${Math.floorMod(pos, r.second) + 1} of ${r.second} · ${f.name}")
